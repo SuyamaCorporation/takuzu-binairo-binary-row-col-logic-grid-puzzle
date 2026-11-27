@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>タクズ・バイナリロ 論理パズル</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+.tcell {
+  width: 44px; height: 44px;
+  border: 1px solid #4b5563;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 1.3rem; font-weight: bold;
+  cursor: pointer; user-select: none;
+  transition: background 0.1s, color 0.1s;
+  border-radius: 4px;
+}
+.tcell:hover { filter: brightness(1.3); }
+.tcell-0 { background: #1e40af; color: #93c5fd; }
+.tcell-1 { background: #991b1b; color: #fca5a5; }
+.tcell-empty { background: #1f2937; color: #4b5563; }
+.tcell-fixed { opacity: 0.9; border: 2px solid #6b7280; cursor: not-allowed; }
+.tcell-error { box-shadow: 0 0 0 2px #ef4444 !important; }
+#grid { display: grid; gap: 2px; }
+</style>
+</head>
+<body class="bg-gray-900 text-white min-h-screen">
+<div class="max-w-lg mx-auto p-3">
+  <h1 class="text-2xl font-bold text-center text-cyan-400 mb-1">🔢 タクズ / バイナリロ</h1>
+  <p class="text-center text-gray-400 text-xs mb-3">0と1で埋めるロジックパズル</p>
+
+  <!-- Rules -->
+  <div class="bg-gray-800 rounded-xl p-3 mb-3 text-xs text-gray-400 space-y-0.5">
+    <div>• 各行・列に0と1が同数（6マス→3個ずつ, 8マス→4個ずつ）</div>
+    <div>• 同じ数が3つ以上連続してはいけない</div>
+    <div>• 同じ配列の行・列は重複禁止</div>
+  </div>
+
+  <!-- Controls -->
+  <div class="bg-gray-800 rounded-xl p-3 mb-3 flex flex-wrap gap-2 items-center">
+    <div class="flex gap-1">
+      <button onclick="setSize(6)" id="btn6" class="bg-cyan-700 px-3 py-1 rounded-lg text-sm font-bold" aria-label="6×6グリッド">6×6</button>
+      <button onclick="setSize(8)" id="btn8" class="bg-gray-600 px-3 py-1 rounded-lg text-sm font-bold" aria-label="8×8グリッド">8×8</button>
+    </div>
+    <select id="puzzleNum" class="flex-1 bg-gray-700 text-white rounded-lg px-2 py-1 text-sm" aria-label="パズル番号">
+      <option value="0">パズル 1</option>
+      <option value="1">パズル 2</option>
+      <option value="2">パズル 3</option>
+    </select>
+    <button onclick="loadPuzzle()" class="bg-cyan-600 hover:bg-cyan-500 px-3 py-1 rounded-lg text-sm font-bold transition" aria-label="ロード">ロード</button>
+    <button onclick="validateAll()" class="bg-green-600 hover:bg-green-500 px-3 py-1 rounded-lg text-sm font-bold transition" aria-label="確認">確認</button>
+    <button onclick="giveHint()" class="bg-yellow-600 hover:bg-yellow-500 px-3 py-1 rounded-lg text-sm font-bold transition" aria-label="ヒント">ヒント</button>
+  </div>
+
+  <!-- Timer & Status -->
+  <div class="bg-gray-800 rounded-xl p-2 mb-3 flex justify-between text-sm">
+    <span class="text-gray-400">経過時間: <span id="timerEl" class="text-white font-mono">00:00</span></span>
+    <span id="statusEl" class="text-gray-400">パズルをロードしてください</span>
+  </div>
+
+  <!-- Grid -->
+  <div class="flex justify-center mb-4">
+    <div id="grid"></div>
+  </div>
+
+  <!-- New Game (generate) -->
+  <button onclick="generateNew()" class="w-full bg-indigo-600 hover:bg-indigo-500 text-white py-2 rounded-xl font-bold transition mb-2" aria-label="新しいパズルを生成">🎲 新しいパズルを生成</button>
+</div>
+
+<script>
+// Preset puzzles
+const PRESETS = {
+  6: [
+    // Puzzle 1
+    [[null,1,null,0,null,null],[0,null,null,null,1,null],[null,null,1,null,null,0],[null,0,null,null,null,1],[1,null,null,null,0,null],[null,null,0,1,null,null]],
+    // Puzzle 2
+    [[1,null,null,0,null,null],[null,null,0,null,null,1],[null,1,null,null,0,null],[0,null,null,1,null,null],[null,null,1,null,null,0],[null,0,null,null,1,null]],
+    // Puzzle 3
+    [[null,null,1,null,0,null],[null,0,null,1,null,null],[1,null,null,null,null,0],[null,1,0,null,null,null],[0,null,null,null,1,null],[null,null,null,0,null,1]],
+  ],
+  8: [
+    [[null,1,null,0,null,null,1,null],[0,null,null,null,1,null,null,0],[null,null,1,null,null,0,null,null],[null,0,null,null,null,1,null,null],[1,null,null,null,0,null,null,1],[null,null,0,1,null,null,0,null],[null,1,null,null,null,0,null,null],[0,null,null,null,1,null,null,0]],
+    [[1,null,null,0,null,null,null,1],[null,null,0,null,1,null,0,null],[null,1,null,null,null,0,null,null],[0,null,null,1,null,null,1,null],[null,null,1,null,null,0,null,null],[null,0,null,null,1,null,null,0],[1,null,null,null,0,null,null,null],[null,null,0,1,null,null,0,null]],
+    [[null,null,0,null,1,null,null,0],[1,null,null,0,null,null,1,null],[null,0,null,null,null,1,null,null],[null,null,1,null,0,null,null,null],[0,null,null,1,null,null,0,null],[null,1,null,null,null,0,null,1],[null,null,0,null,1,null,null,null],[1,null,null,0,null,null,1,null]],
+  ],
+};
+
+let gSize = 6;
+let gFixed = [];
+let gGrid = [];
+let gErrors = [];
+let timerInterval = null;
+let timerSec = 0;
+
+function setSize(s) {
+  gSize = s;
+  document.getElementById('btn6').className = s === 6 ? 'bg-cyan-700 px-3 py-1 rounded-lg text-sm font-bold' : 'bg-gray-600 px-3 py-1 rounded-lg text-sm font-bold';
+  document.getElementById('btn8').className = s === 8 ? 'bg-cyan-700 px-3 py-1 rounded-lg text-sm font-bold' : 'bg-gray-600 px-3 py-1 rounded-lg text-sm font-bold';
+}
+
+function loadPuzzle() {
+  const pIdx = parseInt(document.getElementById('puzzleNum').value);
+  const presets = PRESETS[gSize];
+  const preset = presets[pIdx] || presets[0];
+
+  gFixed = preset.map(row => row.map(v => v));
+  gGrid = preset.map(row => row.map(v => v));
+  gErrors = Array(gSize).fill(null).map(() => Array(gSize).fill(false));
+
+  startTimer();
+  renderGrid();
+  document.getElementById('statusEl').textContent = 'クリックで0/1/空を切替';
+}
+
+function startTimer() {
+  clearInterval(timerInterval);
+  timerSec = 0;
+  timerInterval = setInterval(() => {
+    timerSec++;
+    const m = Math.floor(timerSec / 60).toString().padStart(2, '0');
+    const s = (timerSec % 60).toString().padStart(2, '0');
+    document.getElementById('timerEl').textContent = m + ':' + s;
+  }, 1000);
+}
+
+function renderGrid() {
+  const el = document.getElementById('grid');
+  el.innerHTML = '';
+  el.style.gridTemplateColumns = `repeat(${gSize}, 44px)`;
+
+  for (let r = 0; r < gSize; r++) {
+    for (let c = 0; c < gSize; c++) {
+      const cell = document.createElement('div');
+      cell.setAttribute('data-r', r);
+      cell.setAttribute('data-c', c);
+      cell.setAttribute('role', 'button');
+      cell.setAttribute('aria-label', `行${r+1}列${c+1}`);
+
+      const v = gGrid[r][c];
+      const isFixed = gFixed[r][c] !== null;
+      const isError = gErrors[r][c];
+
+      cell.className = 'tcell ' + (v === 0 ? 'tcell-0' : v === 1 ? 'tcell-1' : 'tcell-empty');
+      if (isFixed) cell.classList.add('tcell-fixed');
+      if (isError) cell.classList.add('tcell-error');
+
+      cell.textContent = v === null ? '' : v.toString();
+
+      if (!isFixed) {
+        cell.onclick = () => cycleCell(r, c);
+      }
+      el.appendChild(cell);
+    }
+  }
+}
+
+function cycleCell(r, c) {
+  const v = gGrid[r][c];
+  gGrid[r][c] = v === null ? 0 : v === 0 ? 1 : null;
+  gErrors[r][c] = false;
+  renderGrid();
+  liveCheck();
+}
+
+function liveCheck() {
+  gErrors = Array(gSize).fill(null).map(() => Array(gSize).fill(false));
+
+  // Check rows
+  for (let r = 0; r < gSize; r++) {
+    const row = gGrid[r];
+    checkLine(row, (c, err) => { if (err) gErrors[r][c] = true; });
+  }
+  // Check cols
+  for (let c = 0; c < gSize; c++) {
+    const col = gGrid.map(row => row[c]);
+    checkLine(col, (r, err) => { if (err) gErrors[r][c] = true; });
+  }
+  renderGrid();
+}
+
+function checkLine(line, markErr) {
+  // 3 in a row
+  for (let i = 0; i < line.length - 2; i++) {
+    if (line[i] !== null && line[i] === line[i+1] && line[i] === line[i+2]) {
+      markErr(i, true); markErr(i+1, true); markErr(i+2, true);
+    }
+  }
+  // Count
+  const zeros = line.filter(v => v === 0).length;
+  const ones = line.filter(v => v === 1).length;
+  const half = line.length / 2;
+  if (zeros > half || ones > half) {
+    line.forEach((v, i) => { if (v !== null) markErr(i, true); });
+  }
+}
+
+function validateAll() {
+  if (!gGrid.length) return;
+
+  // Check complete
+  for (let r = 0; r < gSize; r++) {
+    for (let c = 0; c < gSize; c++) {
+      if (gGrid[r][c] === null) {
+        document.getElementById('statusEl').textContent = '❌ 空のセルがあります';
+        return;
+      }
+    }
+  }
+
+  let valid = true;
+
+  // Check all rows
+  const rowStrs = [];
+  for (let r = 0; r < gSize; r++) {
+    const row = gGrid[r];
+    const zeros = row.filter(v => v === 0).length;
+    const ones = row.filter(v => v === 1).length;
+    if (zeros !== gSize/2 || ones !== gSize/2) { valid = false; break; }
+    for (let i = 0; i < gSize - 2; i++) {
+      if (row[i] === row[i+1] && row[i] === row[i+2]) { valid = false; break; }
+    }
+    const rowStr = row.join('');
+    if (rowStrs.includes(rowStr)) { valid = false; break; }
+    rowStrs.push(rowStr);
+  }
+
+  // Check all cols
+  if (valid) {
+    const colStrs = [];
+    for (let c = 0; c < gSize; c++) {
+      const col = gGrid.map(row => row[c]);
+      const zeros = col.filter(v => v === 0).length;
+      const ones = col.filter(v => v === 1).length;
+      if (zeros !== gSize/2 || ones !== gSize/2) { valid = false; break; }
+      for (let i = 0; i < gSize - 2; i++) {
+        if (col[i] === col[i+1] && col[i] === col[i+2]) { valid = false; break; }
+      }
+      const colStr = col.join('');
+      if (colStrs.includes(colStr)) { valid = false; break; }
+      colStrs.push(colStr);
+    }
+  }
+
+  if (valid) {
+    clearInterval(timerInterval);
+    document.getElementById('statusEl').textContent = '🎉 正解！クリア！';
+    alert('おめでとうございます！パズルを解きました！');
+  } else {
+    liveCheck();
+    document.getElementById('statusEl').textContent = '❌ ルール違反があります';
+  }
+}
+
+function giveHint() {
+  if (!gGrid.length) return;
+  // Try to find a cell that can be deduced
+  // Simple: check if any row/col is missing exactly one 0 or one 1 and find the empty cell
+  for (let r = 0; r < gSize; r++) {
+    const row = gGrid[r];
+    const empties = row.map((v,i) => v === null ? i : -1).filter(i => i >= 0);
+    if (empties.length === 1) {
+      const zeros = row.filter(v => v === 0).length;
+      gGrid[r][empties[0]] = zeros < gSize/2 ? 0 : 1;
+      document.getElementById('statusEl').textContent = `ヒント: 行${r+1}に配置`;
+      renderGrid();
+      return;
+    }
+  }
+  for (let c = 0; c < gSize; c++) {
+    const col = gGrid.map(row => row[c]);
+    const empties = col.map((v,i) => v === null ? i : -1).filter(i => i >= 0);
+    if (empties.length === 1) {
+      const zeros = col.filter(v => v === 0).length;
+      gGrid[empties[0]][c] = zeros < gSize/2 ? 0 : 1;
+      document.getElementById('statusEl').textContent = `ヒント: 列${c+1}に配置`;
+      renderGrid();
+      return;
+    }
+  }
+  // Check 3-in-row prevention
+  for (let r = 0; r < gSize; r++) {
+    for (let c = 0; c < gSize - 2; c++) {
+      const a = gGrid[r][c], b = gGrid[r][c+1], cv = gGrid[r][c+2];
+      if (a === b && a !== null && cv === null) { gGrid[r][c+2] = 1 - a; document.getElementById('statusEl').textContent = `ヒント: 行${r+1}列${c+3}に配置`; renderGrid(); return; }
+      if (a === cv && a !== null && b === null) { gGrid[r][c+1] = 1 - a; document.getElementById('statusEl').textContent = `ヒント: 行${r+1}列${c+2}に配置`; renderGrid(); return; }
+      if (b === cv && b !== null && a === null) { gGrid[r][c] = 1 - b; document.getElementById('statusEl').textContent = `ヒント: 行${r+1}列${c+1}に配置`; renderGrid(); return; }
+    }
+  }
+  document.getElementById('statusEl').textContent = '明確なヒントがありません';
+}
+
+function generateNew() {
+  // Generate a valid Takuzu grid then remove cells
+  const solution = solveTakuzu(gSize);
+  if (!solution) { alert('生成に失敗しました'); return; }
+
+  // Mask ~half the cells
+  gFixed = solution.map(row => row.map(v => null));
+  gGrid = solution.map(row => [...row]);
+
+  // Keep about gSize cells fixed (hints)
+  const cells = [];
+  for (let r = 0; r < gSize; r++) for (let c = 0; c < gSize; c++) cells.push([r,c]);
+  // Shuffle
+  for (let i = cells.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i+1));
+    [cells[i], cells[j]] = [cells[j], cells[i]];
+  }
+  const keepCount = Math.round(gSize * gSize * 0.3);
+  const kept = new Set();
+  cells.slice(0, keepCount).forEach(([r,c]) => { kept.add(r+'_'+c); gFixed[r][c] = solution[r][c]; });
+
+  // Reset user cells
+  gGrid = gFixed.map(row => row.map(v => v));
+  gErrors = Array(gSize).fill(null).map(() => Array(gSize).fill(false));
+
+  startTimer();
+  renderGrid();
+  document.getElementById('statusEl').textContent = '新しいパズルを生成しました';
+}
+
+function solveTakuzu(size) {
+  const grid = Array(size).fill(null).map(() => Array(size).fill(null));
+  if (fillTakuzu(grid, size, 0, 0)) return grid;
+  return null;
+}
+
+function fillTakuzu(grid, size, r, c) {
+  if (r === size) return true;
+  const nextR = c === size - 1 ? r + 1 : r;
+  const nextC = c === size - 1 ? 0 : c + 1;
+
+  for (const v of [0, 1].sort(() => Math.random() - 0.5)) {
+    grid[r][c] = v;
+    if (isValid(grid, size, r, c)) {
+      if (fillTakuzu(grid, size, nextR, nextC)) return true;
+    }
+    grid[r][c] = null;
+  }
+  return false;
+}
+
+function isValid(grid, size, r, c) {
+  const v = grid[r][c];
+  if (v === null) return true;
+
+  // Check row
+  const row = grid[r];
+  if (countFilled(row) > 0) {
+    if (row.filter(x => x === 0).length > size/2 || row.filter(x => x === 1).length > size/2) return false;
+    // 3 in a row
+    if (c >= 2 && row[c-1] === v && row[c-2] === v) return false;
+    if (c >= 1 && c < size - 1 && row[c-1] === v && grid[r][c+1] === v) return false;
+    if (c < size - 2 && grid[r][c+1] === v && grid[r][c+2] === v) return false;
+  }
+
+  // Check col
+  const col = grid.map(row => row[c]);
+  if (col.filter(x => x === 0).length > size/2 || col.filter(x => x === 1).length > size/2) return false;
+  if (r >= 2 && col[r-1] === v && col[r-2] === v) return false;
+
+  // Duplicate rows (only check complete rows)
+  if (countFilled(row) === size) {
+    const rowStr = row.join('');
+    for (let rr = 0; rr < size; rr++) {
+      if (rr !== r && countFilled(grid[rr]) === size && grid[rr].join('') === rowStr) return false;
+    }
+  }
+
+  return true;
+}
+
+function countFilled(line) {
+  return line.filter(v => v !== null).length;
+}
+
+// Initial load
+setSize(6);
+loadPuzzle();
+</script>
+</body>
+</html>
